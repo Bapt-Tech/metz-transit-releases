@@ -7,12 +7,12 @@
 #   DST_REPO      this repository, e.g. bapt-tech/lemetplanner-releases (required)
 #   SRC_TOKEN     token that can read releases of SRC_REPO         (required)
 #   DST_TOKEN     token that can write releases of DST_REPO        (required)
-#   KEEP_DEV      how many newest pre-release (dev) builds to keep (default 3, 0 = mirror no dev builds)
+#   KEEP_DEV      how many newest pre-release (dev) builds to keep (default 0 = mirror no dev builds)
 #   DRY_RUN       1 = only print what would happen
 set -euo pipefail
 
 : "${SRC_REPO:?}" "${DST_REPO:?}" "${SRC_TOKEN:?}" "${DST_TOKEN:?}"
-KEEP_DEV="${KEEP_DEV:-3}"
+KEEP_DEV="${KEEP_DEV:-0}"
 DRY_RUN="${DRY_RUN:-0}"
 # Only assets whose name matches this regex are copied; anything else is skipped and removed from earlier copies.
 # Default: the Windows, Linux and Android clients (stable and DEV names). The proxy and the web zip stay private.

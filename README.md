@@ -13,19 +13,17 @@ Go to **[Releases](../../releases)**. The newest stable version is marked *Lates
 | `LeMetLive-linux-x64` | Linux (portable, x64) |
 | `LeMetLive.apk` | Android |
 
-Pre-releases named **DEV BUILD** are unstable test builds; only the most recent few are kept.
-
 ## How this repository works
 
 `scripts/mirror-releases.sh` copies published releases (notes and files) from the private source repository.
 It runs hourly and can also be triggered right after a release is published. Nothing else is copied.
-Only the three client downloads above are copied (their `-DEV` names for dev builds). Any other file is skipped,
+Only stable releases are copied (no development builds), and only the three client downloads above. Any other file is skipped,
 and removed from earlier copies. Change the list with the `INCLUDE_ASSETS` regular expression
 (default `^LeMetLive(-DEV)?(-linux-x64|\.apk|\.exe)$`).
 
 ### Setup
 
-1. Repository variable `SRC_REPO` = `owner/source-repo`. Optional `KEEP_DEV` = number of dev builds to keep (default 3).
+1. Repository variable `SRC_REPO` = `owner/source-repo`. Optional `KEEP_DEV` = number of dev builds to mirror (default 0, none).
 2. Repository secret `SRC_TOKEN` = fine-grained personal access token with read-only **Contents** access to the source repo.
 
 ### Instant updates (optional)
