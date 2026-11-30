@@ -13,7 +13,7 @@ Go to **[Releases](../../releases)**. The newest stable version is marked *Lates
 | `LeMetLive-linux-x64` | Linux (portable, x64) |
 | `LeMetLive.apk` | Android |
 | `LeMetWeb.zip` | Self-hosted web app (also the iPhone browser version) |
-| `LeMetProxy-linux-x64` / `LeMetProxy-docker-linux-amd64.tar` | Self-hosted data proxy |
+| `LeMetProxy-linux-x64` | Self-hosted data proxy (Linux) |
 
 Pre-releases named **DEV BUILD** are unstable test builds; only the most recent few are kept.
 
