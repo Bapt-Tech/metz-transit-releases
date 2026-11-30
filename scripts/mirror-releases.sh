@@ -14,6 +14,8 @@ set -euo pipefail
 : "${SRC_REPO:?}" "${DST_REPO:?}" "${SRC_TOKEN:?}" "${DST_TOKEN:?}"
 KEEP_DEV="${KEEP_DEV:-3}"
 DRY_RUN="${DRY_RUN:-0}"
+# Assets whose name matches this regex are never copied (and are removed from earlier copies). The server proxy stays private.
+EXCLUDE_ASSETS="${EXCLUDE_ASSETS:-^LeMetProxy}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -50,6 +52,7 @@ jq -c '.[]' "$WORK/wanted.json" | while read -r rel; do
   # Assets are fetched by id so no GraphQL is needed.
   while read -r asset; do
     id="$(jq -r .id <<<"$asset")"; aname="$(jq -r .name <<<"$asset")"
+    if [[ "$aname" =~ $EXCLUDE_ASSETS ]]; then echo "    skipping $aname (excluded)"; continue; fi
     echo "    downloading $aname"
     src api -H "Accept: application/octet-stream" "repos/$SRC_REPO/releases/assets/$id" > "$dir/assets/$aname"
   done < <(jq -c '.assets[]' <<<"$rel")
@@ -69,5 +72,14 @@ dst api --paginate "repos/$DST_REPO/releases?per_page=100" --jq '.[] | select(.p
   | sort -r | tail -n +"$((KEEP_DEV + 1))" | awk '{print $2}' | while read -r old; do
     echo "==> pruning old dev build $old"
     [ "$DRY_RUN" = "1" ] || dst release delete "$old" --repo "$DST_REPO" --cleanup-tag --yes
+  done
+
+# 5. Remove excluded assets (the server proxy) from releases that were mirrored before the exclusion existed.
+dst api --paginate "repos/$DST_REPO/releases?per_page=100" --jq '.[] | .tag_name as $t | .assets[] | "\(.id) \($t) \(.name)"' \
+  | while read -r id tag aname; do
+    if [[ "$aname" =~ $EXCLUDE_ASSETS ]]; then
+      echo "==> removing excluded asset $aname from $tag"
+      [ "$DRY_RUN" = "1" ] || dst api -X DELETE "repos/$DST_REPO/releases/assets/$id"
+    fi
   done
 echo "Done."

@@ -13,7 +13,6 @@ Go to **[Releases](../../releases)**. The newest stable version is marked *Lates
 | `LeMetLive-linux-x64` | Linux (portable, x64) |
 | `LeMetLive.apk` | Android |
 | `LeMetWeb.zip` | Self-hosted web app (also the iPhone browser version) |
-| `LeMetProxy-linux-x64` | Self-hosted data proxy (Linux) |
 
 Pre-releases named **DEV BUILD** are unstable test builds; only the most recent few are kept.
 
@@ -21,6 +20,8 @@ Pre-releases named **DEV BUILD** are unstable test builds; only the most recent 
 
 `scripts/mirror-releases.sh` copies published releases (notes and files) from the private source repository.
 It runs hourly and can also be triggered right after a release is published. Nothing else is copied.
+Files whose name starts with `LeMetProxy` (the server proxy) are never copied, and are removed from earlier copies.
+Change this with the `EXCLUDE_ASSETS` regular expression (default `^LeMetProxy`).
 
 ### Setup
 
