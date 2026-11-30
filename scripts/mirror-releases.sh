@@ -14,8 +14,9 @@ set -euo pipefail
 : "${SRC_REPO:?}" "${DST_REPO:?}" "${SRC_TOKEN:?}" "${DST_TOKEN:?}"
 KEEP_DEV="${KEEP_DEV:-3}"
 DRY_RUN="${DRY_RUN:-0}"
-# Assets whose name matches this regex are never copied (and are removed from earlier copies). The server proxy stays private.
-EXCLUDE_ASSETS="${EXCLUDE_ASSETS:-^LeMetProxy}"
+# Only assets whose name matches this regex are copied; anything else is skipped and removed from earlier copies.
+# Default: the Windows, Linux and Android clients (stable and DEV names). The proxy and the web zip stay private.
+INCLUDE_ASSETS="${INCLUDE_ASSETS:-^LeMetLive(-DEV)?(-linux-x64|\.apk|\.exe)$}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -52,7 +53,7 @@ jq -c '.[]' "$WORK/wanted.json" | while read -r rel; do
   # Assets are fetched by id so no GraphQL is needed.
   while read -r asset; do
     id="$(jq -r .id <<<"$asset")"; aname="$(jq -r .name <<<"$asset")"
-    if [[ "$aname" =~ $EXCLUDE_ASSETS ]]; then echo "    skipping $aname (excluded)"; continue; fi
+    if [[ ! "$aname" =~ $INCLUDE_ASSETS ]]; then echo "    skipping $aname (not in the public file list)"; continue; fi
     echo "    downloading $aname"
     src api -H "Accept: application/octet-stream" "repos/$SRC_REPO/releases/assets/$id" > "$dir/assets/$aname"
   done < <(jq -c '.assets[]' <<<"$rel")
@@ -74,11 +75,11 @@ dst api --paginate "repos/$DST_REPO/releases?per_page=100" --jq '.[] | select(.p
     [ "$DRY_RUN" = "1" ] || dst release delete "$old" --repo "$DST_REPO" --cleanup-tag --yes
   done
 
-# 5. Remove excluded assets (the server proxy) from releases that were mirrored before the exclusion existed.
+# 5. Remove assets that are not on the public file list from releases that were mirrored earlier.
 dst api --paginate "repos/$DST_REPO/releases?per_page=100" --jq '.[] | .tag_name as $t | .assets[] | "\(.id) \($t) \(.name)"' \
   | while read -r id tag aname; do
-    if [[ "$aname" =~ $EXCLUDE_ASSETS ]]; then
-      echo "==> removing excluded asset $aname from $tag"
+    if [[ ! "$aname" =~ $INCLUDE_ASSETS ]]; then
+      echo "==> removing $aname from $tag (not in the public file list)"
       [ "$DRY_RUN" = "1" ] || dst api -X DELETE "repos/$DST_REPO/releases/assets/$id"
     fi
   done
