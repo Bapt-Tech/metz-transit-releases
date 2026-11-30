@@ -1,0 +1,38 @@
+name: Mirror releases
+
+on:
+  # Triggered by the source repo after it publishes a release (see README, "Instant updates").
+  repository_dispatch:
+    types: [release-published]
+  # Safety net: catches anything the dispatch missed.
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print what would be mirrored"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-releases
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mirror releases from the source repo
+        env:
+          SRC_REPO: ${{ vars.SRC_REPO }}
+          DST_REPO: ${{ github.repository }}
+          # Fine-grained token with read-only "Contents" access to the source repo.
+          SRC_TOKEN: ${{ secrets.SRC_TOKEN }}
+          DST_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_DEV: ${{ vars.KEEP_DEV || '3' }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: bash scripts/mirror-releases.sh
