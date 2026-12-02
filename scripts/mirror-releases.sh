@@ -31,14 +31,41 @@ src api --paginate "repos/$SRC_REPO/releases?per_page=100" --jq '.[]' | jq -s --
   | ($stable + $dev) | sort_by(.published_at)' > "$WORK/wanted.json"
 
 # 2. What this repo already has.
-dst release list --repo "$DST_REPO" --limit 1000 --json tagName --jq '.[].tagName' | sort > "$WORK/existing.txt" || true
+dst api --paginate "repos/$DST_REPO/releases?per_page=100" --jq '.[].tag_name' | sort > "$WORK/existing.txt"
 
 newest_stable="$(jq -r 'map(select(.prerelease == false)) | last | .tag_name // empty' "$WORK/wanted.json")"
 
 # 3. Create the missing ones, oldest first, so the newest stable one ends up as "latest".
 jq -c '.[]' "$WORK/wanted.json" | while read -r rel; do
   tag="$(jq -r .tag_name <<<"$rel")"
-  if grep -qxF -- "$tag" "$WORK/existing.txt"; then continue; fi
+  if grep -qxF -- "$tag" "$WORK/existing.txt"; then
+    # Already mirrored. Refresh any public file whose content changed in the source (for example a release that was
+    # rebuilt under the same tag), without touching the release itself. Files are compared by SHA-256 when both
+    # sides report one, otherwise by size.
+    dst api "repos/$DST_REPO/releases/tags/$tag" > "$WORK/dst-rel.json" 2>/dev/null || continue
+    dir="$WORK/sync-$tag"; rm -rf "$dir"; mkdir -p "$dir"; changed=0
+    while read -r asset; do
+      aname="$(jq -r .name <<<"$asset")"
+      [[ "$aname" =~ $INCLUDE_ASSETS ]] || continue
+      src_digest="$(jq -r '.digest // ""' <<<"$asset")"; src_size="$(jq -r .size <<<"$asset")"
+      dst_asset="$(jq -c --arg n "$aname" '.assets[] | select(.name == $n)' "$WORK/dst-rel.json")"
+      if [ -n "$dst_asset" ]; then
+        dst_digest="$(jq -r '.digest // ""' <<<"$dst_asset")"; dst_size="$(jq -r .size <<<"$dst_asset")"
+        if [ -n "$src_digest" ] && [ -n "$dst_digest" ]; then [ "$src_digest" = "$dst_digest" ] && continue
+        else [ "$src_size" = "$dst_size" ] && continue; fi
+      fi
+      echo "==> $tag: $aname changed in the source, refreshing the public copy"
+      changed=1
+      [ "$DRY_RUN" = "1" ] && continue
+      src api -H "Accept: application/octet-stream" "repos/$SRC_REPO/releases/assets/$(jq -r .id <<<"$asset")" > "$dir/$aname"
+    done < <(jq -c '.assets[]' <<<"$rel")
+    if [ "$changed" = "1" ] && [ "$DRY_RUN" != "1" ]; then
+      shopt -s nullglob
+      dst release upload "$tag" "$dir"/* --clobber --repo "$DST_REPO"
+    fi
+    rm -rf "$dir"
+    continue
+  fi
   name="$(jq -r '.name // .tag_name' <<<"$rel")"
   pre="$(jq -r .prerelease <<<"$rel")"
   echo "==> mirroring $tag ($(jq '.assets | length' <<<"$rel") assets)"
